@@ -100,6 +100,7 @@
   <nav class="tabs" role="tablist" aria-label="Secciones">
     <button type="button" class="tab-button active" role="tab" data-tab="registro" data-accent="accent" aria-selected="true" aria-controls="tab-registro">Registro</button>
     <button type="button" class="tab-button" role="tab" data-tab="dashboard" data-accent="cyan" aria-selected="false" aria-controls="tab-dashboard">Dashboard</button>
+    <button type="button" class="tab-button" role="tab" data-tab="plan" data-accent="amber" aria-selected="false" aria-controls="tab-plan">Plan</button>
     <button type="button" class="tab-button" role="tab" data-tab="ajustes" data-accent="purple" aria-selected="false" aria-controls="tab-ajustes">Ajustes</button>
   </nav>
 
@@ -157,6 +158,17 @@
         <button type="button" class="segmented-btn" data-sub="calculadora" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="16" y1="18" x2="16" y2="18.01"/><line x1="12" y1="18" x2="12" y2="18.01"/><line x1="8" y1="18" x2="8" y2="18.01"/></svg>Calculadora</button>
       </div>
       <p class="trading-purpose-banner" id="tradingPurposeBanner" hidden></p>
+
+      <!-- Plan de trading: always-visible reminder of the editable rules from
+           the "Plan" tab. Rendered read-only by renderTradingPlan(). -->
+      <details class="card" id="planReminderCard" open>
+        <summary class="card-header">
+          <h2>Plan de trading</h2>
+          <span class="card-summary" id="planReminderSummary"></span>
+        </summary>
+        <ul class="plan-rules" id="planReminderList"></ul>
+      </details>
+
       <div class="card" id="calculatorCard" hidden>
         <div class="card-header card-header-row">
           <h2>Calculadora de riesgo</h2>
@@ -362,18 +374,6 @@
         </div><!-- /.risk-layout -->
       </div>
 
-      <details class="card" id="preflightCard" open>
-        <summary class="card-header">
-          <h2>Checklist previa</h2>
-          <span class="card-summary" id="preflightSummary">Pendiente</span>
-        </summary>
-        <p class="hint">Antes de operar, marca estas dos comprobaciones.</p>
-        <div class="check-row-group">
-          <label class="check-row"><input type="checkbox" id="preflightNews"> Revisé las noticias de hoy y los horarios.</label>
-          <label class="check-row"><input type="checkbox" id="preflightTimeframes"> Marqué y grafiqué el análisis técnico en 240, 60, 15 y 3 minutos.</label>
-        </div>
-      </details>
-
       <details class="card" id="dailyGoalCard">
         <summary class="card-header">
           <h2>Meta de proceso de hoy</h2>
@@ -402,6 +402,18 @@
         </div>
         <div class="form-actions">
           <button type="button" class="btn btn-primary" id="btnSaveDailyGoal">Guardar meta</button>
+        </div>
+      </details>
+
+      <details class="card" id="preflightCard" open>
+        <summary class="card-header">
+          <h2>Checklist previa</h2>
+          <span class="card-summary" id="preflightSummary">Pendiente</span>
+        </summary>
+        <p class="hint">Antes de operar, marca estas dos comprobaciones.</p>
+        <div class="check-row-group">
+          <label class="check-row"><input type="checkbox" id="preflightNews"> Revisé las noticias de hoy y los horarios.</label>
+          <label class="check-row"><input type="checkbox" id="preflightTimeframes"> Marqué y grafiqué el análisis técnico en 240, 60, 15 y 3 minutos.</label>
         </div>
       </details>
 
@@ -868,6 +880,29 @@
         <div class="card chart-card chart-wide">
           <h3>Neto por día de la semana</h3>
           <div class="chart-body"><canvas id="chartDayOfWeek"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================== PLAN ============================== -->
+    <section id="tab-plan" role="tabpanel" data-accent="amber" aria-labelledby="tab-plan" hidden>
+      <div class="card">
+        <div class="card-header">
+          <h2>Plan de trading</h2>
+        </div>
+        <p class="hint">Tus reglas de operación. Se guardan en tu cuenta y también se muestran en Registro como recordatorio. Modifícalas cuando tu plan cambie.</p>
+
+        <div class="form-grid">
+          <div class="field field-wide">
+            <label for="planPurpose">Propósito</label>
+            <textarea id="planPurpose" rows="2" placeholder="¿Por qué operas?"></textarea>
+          </div>
+        </div>
+
+        <ol class="plan-rules plan-rules--editable" id="planRules"></ol>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-primary" id="btnSavePlan">Guardar plan</button>
         </div>
       </div>
     </section>

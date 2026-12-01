@@ -1514,6 +1514,7 @@
     renderEntryWarnings();
     renderInstrumentNote();
     renderTradingPurpose();
+    renderTradingPlan();
     updateDuplicateButton();
     renderDailyGoal();
     renderSessionReview();
@@ -4047,7 +4048,7 @@
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
 
-    ['registro', 'dashboard', 'ajustes'].forEach(function (name) {
+    ['registro', 'dashboard', 'plan', 'ajustes'].forEach(function (name) {
       const section = $('tab-' + name);
       if (section) section.hidden = name !== tab;
     });
@@ -4120,6 +4121,9 @@
       ? settings.tradingPurpose : '';
     const textarea = $('tradingPurpose');
     if (textarea) textarea.value = purpose;
+    /* The Plan tab shows the same purpose; keep it in sync too. */
+    const planPurposeEl = $('planPurpose');
+    if (planPurposeEl) planPurposeEl.value = purpose;
     const banner = $('tradingPurposeBanner');
     if (banner) {
       const text = purpose.trim();
@@ -4140,6 +4144,86 @@
     Store.setSettings({ tradingPurpose: text });
     renderTradingPurpose();
     setStatus('Propósito guardado.', 'ok');
+  }
+
+  /**
+   * Renders the editable trading plan into the "Plan" tab (purpose + one
+   * textarea per rule) and the read-only reminder list in Registro. The rules
+   * are plain statements: rendering only, no enforcement.
+   */
+  function renderTradingPlan() {
+    const plan = (typeof Store.getTradingPlan === 'function')
+      ? Store.getTradingPlan() : [];
+
+    /* Plan tab: purpose field (shared with Ajustes "Propósito de trading"). */
+    const purposeEl = $('planPurpose');
+    if (purposeEl) {
+      const settings = Store.getSettings();
+      purposeEl.value = (settings && typeof settings.tradingPurpose === 'string')
+        ? settings.tradingPurpose : '';
+    }
+
+    /* Plan tab: editable rule list. */
+    const rulesEl = $('planRules');
+    if (rulesEl) {
+      rulesEl.innerHTML = '';
+      plan.forEach(function (rule) {
+        const li = document.createElement('li');
+        li.className = 'plan-rule';
+        const label = document.createElement('label');
+        label.htmlFor = 'planRule-' + rule.id;
+        label.className = 'plan-rule-label';
+        label.textContent = rule.label;
+        const textarea = document.createElement('textarea');
+        textarea.id = 'planRule-' + rule.id;
+        textarea.className = 'plan-rule-input';
+        textarea.dataset.planId = rule.id;
+        textarea.rows = 2;
+        textarea.value = rule.text;
+        li.appendChild(label);
+        li.appendChild(textarea);
+        rulesEl.appendChild(li);
+      });
+    }
+
+    /* Registro: read-only reminder of the same rules. */
+    const reminderList = $('planReminderList');
+    if (reminderList) {
+      reminderList.innerHTML = '';
+      plan.forEach(function (rule) {
+        const li = document.createElement('li');
+        li.className = 'plan-rule';
+        const strong = document.createElement('strong');
+        strong.className = 'plan-rule-label';
+        strong.textContent = rule.label + ': ';
+        li.appendChild(strong);
+        li.appendChild(document.createTextNode(rule.text));
+        reminderList.appendChild(li);
+      });
+    }
+    const reminderSummary = $('planReminderSummary');
+    if (reminderSummary) {
+      reminderSummary.textContent = plan.length + ' reglas';
+    }
+  }
+
+  /** Persists the editable plan (purpose + rules) from the Plan tab. */
+  function handleSavePlan() {
+    const purposeEl = $('planPurpose');
+    if (purposeEl) {
+      Store.setSettings({ tradingPurpose: purposeEl.value });
+      renderTradingPurpose();
+    }
+    const rulesEl = $('planRules');
+    if (rulesEl && typeof Store.setTradingPlan === 'function') {
+      const rules = [];
+      Array.prototype.forEach.call(rulesEl.querySelectorAll('textarea[data-plan-id]'), function (el) {
+        rules.push({ id: el.dataset.planId, text: el.value });
+      });
+      Store.setTradingPlan(rules);
+    }
+    renderTradingPlan();
+    showToast('Plan guardado', 'ok');
   }
 
   /** Loads the persisted per-account risk settings into the Ajustes form. */
@@ -5204,6 +5288,8 @@
     $('btnSaveBalances').addEventListener('click', handleSaveBalances);
     const savePurposeButton = $('btnSavePurpose');
     if (savePurposeButton) savePurposeButton.addEventListener('click', handleSavePurpose);
+    const savePlanButton = $('btnSavePlan');
+    if (savePlanButton) savePlanButton.addEventListener('click', handleSavePlan);
     const saveRiskButton = $('btnSaveRiskSettings');
     if (saveRiskButton) saveRiskButton.addEventListener('click', handleSaveRiskSettings);
 

@@ -57,6 +57,17 @@ const Store = (function () {
   const TARGET_R_DEFAULT = (typeof DEFAULT_TARGET_R !== 'undefined') ? DEFAULT_TARGET_R : 2;
   const TARGET_R_ALT_DEFAULT = (typeof DEFAULT_TARGET_R_ALT !== 'undefined') ? DEFAULT_TARGET_R_ALT : 3;
 
+  /* Editable trading plan. Each rule is a plain statement (not enforced logic);
+   * the user edits the text in the "Plan" tab. `id` is the stable key, `label`
+   * the short heading and `text` the user-facing sentence. Defaults act as the
+   * seed and as the fallback whenever the stored doc lacks a rule. */
+  const DEFAULT_TRADING_PLAN = [
+    { id: 'max-losses', label: 'Parar tras pérdidas', text: 'Dos pérdidas seguidas y hay que parar.' },
+    { id: 'scale-contracts', label: 'Escalar contratos', text: 'Solo duplico los contratos cuando doble el capital.' },
+    { id: 'instrument-size', label: 'Instrumento y tamaño', text: 'Opero solo en MES con 3 y 4 contratos. A veces con dos targets 1.2 y 1.3.' },
+    { id: 'break-even', label: 'Break Even', text: 'Uso Break Even solo si el primer target está al 70%.' }
+  ];
+
   /* ------------------------------------------------------------------ */
   /* In-memory state                                                     */
   /* ------------------------------------------------------------------ */
@@ -670,6 +681,37 @@ const Store = (function () {
     });
     if (!latest) return '';
     return strOr(reviews[latest] && reviews[latest].nextAction, '');
+  }
+
+  /* Editable trading plan (persisted inside `state.settings.tradingPlan`).
+   * `getTradingPlan` merges the stored array over the defaults so a newly
+   * added rule always appears with its default text even on old docs. */
+  function getTradingPlan() {
+    const stored = state.settings && Array.isArray(state.settings.tradingPlan)
+      ? state.settings.tradingPlan : [];
+    return DEFAULT_TRADING_PLAN.map(function (def) {
+      let match = null;
+      for (let i = 0; i < stored.length; i += 1) {
+        if (stored[i] && stored[i].id === def.id) { match = stored[i]; break; }
+      }
+      return {
+        id: def.id,
+        label: def.label,
+        text: (match && typeof match.text === 'string') ? match.text : def.text
+      };
+    });
+  }
+
+  function setTradingPlan(rules) {
+    const normalized = (Array.isArray(rules) ? rules : []).map(function (r) {
+      return {
+        id: (r && typeof r.id === 'string') ? r.id : '',
+        label: (r && typeof r.label === 'string') ? r.label : '',
+        text: (r && typeof r.text === 'string') ? r.text : ''
+      };
+    });
+    setSettings({ tradingPlan: normalized });
+    return getTradingPlan();
   }
 
   function nextTradeNumber() {
@@ -3879,6 +3921,8 @@ const Store = (function () {
     getPreflight: getPreflight,
     setPreflight: setPreflight,
     getPreviousSessionAction: getPreviousSessionAction,
+    getTradingPlan: getTradingPlan,
+    setTradingPlan: setTradingPlan,
     nextTradeNumber: nextTradeNumber,
     addTrade: addTrade,
     updateTrade: updateTrade,
