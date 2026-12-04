@@ -124,6 +124,24 @@ eq('stored id', settings.tradingPlan[0].id, 'max-losses');
 eq('stored text', settings.tradingPlan[0].text, 'Persistido');
 
 /* ------------------------------------------------------------------ */
+/* [5] saveTradingPlan writes purpose + rules in one atomic update      */
+/* ------------------------------------------------------------------ */
+
+console.log('\n[5] saveTradingPlan atomic write');
+
+check('saveTradingPlan is exposed', typeof Store.saveTradingPlan === 'function');
+
+const result = Store.saveTradingPlan('Propósito atómico', [
+  { id: 'max-losses', text: 'Regla atómica' }
+]);
+check('saveTradingPlan returns a Promise', result && typeof result.then === 'function');
+
+const saved = Store.getSettings();
+eq('purpose saved in one call', saved.tradingPurpose, 'Propósito atómico');
+eq('plan saved in one call', saved.tradingPlan.length, 1);
+eq('plan rule text saved', saved.tradingPlan[0].text, 'Regla atómica');
+
+/* ------------------------------------------------------------------ */
 /* Result                                                              */
 /* ------------------------------------------------------------------ */
 

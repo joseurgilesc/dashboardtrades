@@ -4210,18 +4210,34 @@
   /** Persists the editable plan (purpose + rules) from the Plan tab. */
   function handleSavePlan() {
     const purposeEl = $('planPurpose');
-    if (purposeEl) {
-      Store.setSettings({ tradingPurpose: purposeEl.value });
-      renderTradingPurpose();
-    }
+    const purpose = purposeEl ? purposeEl.value : '';
+    const rules = [];
     const rulesEl = $('planRules');
-    if (rulesEl && typeof Store.setTradingPlan === 'function') {
-      const rules = [];
+    if (rulesEl) {
       Array.prototype.forEach.call(rulesEl.querySelectorAll('textarea[data-plan-id]'), function (el) {
         rules.push({ id: el.dataset.planId, text: el.value });
       });
-      Store.setTradingPlan(rules);
     }
+
+    /* Atomic single-write path: purpose + rules persist together, and the
+     * confirmation only fires once Firestore acknowledges the write. */
+    if (typeof Store.saveTradingPlan === 'function') {
+      Store.saveTradingPlan(purpose, rules).then(function (ok) {
+        renderTradingPurpose();
+        renderTradingPlan();
+        if (ok) {
+          showToast('Plan guardado', 'ok');
+        } else {
+          showToast('No se pudo guardar el plan. Revisa tu conexión y vuelve a intentarlo.', 'error');
+        }
+      });
+      return;
+    }
+
+    /* Fallback for older store builds: previous two-write path. */
+    if (purposeEl) Store.setSettings({ tradingPurpose: purpose });
+    if (rulesEl && typeof Store.setTradingPlan === 'function') Store.setTradingPlan(rules);
+    renderTradingPurpose();
     renderTradingPlan();
     showToast('Plan guardado', 'ok');
   }

@@ -165,8 +165,10 @@ const Store = (function () {
 
   function persistSettings() {
     const adapter = firebaseAdapter();
-    if (!attachedUid || !adapter) return;
-    adapter.setSettings(attachedUid, state.settings).catch(reportPersistError);
+    if (!attachedUid || !adapter) return Promise.resolve(false);
+    return adapter.setSettings(attachedUid, state.settings)
+      .then(function () { return true; })
+      .catch(function (err) { reportPersistError(err); return false; });
   }
 
   /**
@@ -702,16 +704,32 @@ const Store = (function () {
     });
   }
 
-  function setTradingPlan(rules) {
-    const normalized = (Array.isArray(rules) ? rules : []).map(function (r) {
+  function normalizePlanRules(rules) {
+    return (Array.isArray(rules) ? rules : []).map(function (r) {
       return {
         id: (r && typeof r.id === 'string') ? r.id : '',
         label: (r && typeof r.label === 'string') ? r.label : '',
         text: (r && typeof r.text === 'string') ? r.text : ''
       };
     });
-    setSettings({ tradingPlan: normalized });
+  }
+
+  function setTradingPlan(rules) {
+    setSettings({ tradingPlan: normalizePlanRules(rules) });
     return getTradingPlan();
+  }
+
+  /**
+   * Atomically saves the trading purpose + rules in a single settings write.
+   * Resolves `true` when Firestore acknowledged the write, `false` when the
+   * store is unattached or the write failed, so the UI can report honestly.
+   */
+  function saveTradingPlan(purpose, rules) {
+    state.settings = Object.assign({}, state.settings, {
+      tradingPurpose: (typeof purpose === 'string') ? purpose : '',
+      tradingPlan: normalizePlanRules(rules)
+    });
+    return persistSettings();
   }
 
   function nextTradeNumber() {
@@ -3923,6 +3941,7 @@ const Store = (function () {
     getPreviousSessionAction: getPreviousSessionAction,
     getTradingPlan: getTradingPlan,
     setTradingPlan: setTradingPlan,
+    saveTradingPlan: saveTradingPlan,
     nextTradeNumber: nextTradeNumber,
     addTrade: addTrade,
     updateTrade: updateTrade,
