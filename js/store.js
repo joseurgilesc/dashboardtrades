@@ -57,15 +57,14 @@ const Store = (function () {
   const TARGET_R_DEFAULT = (typeof DEFAULT_TARGET_R !== 'undefined') ? DEFAULT_TARGET_R : 2;
   const TARGET_R_ALT_DEFAULT = (typeof DEFAULT_TARGET_R_ALT !== 'undefined') ? DEFAULT_TARGET_R_ALT : 3;
 
-  /* Editable trading plan. Each rule is a plain statement (not enforced logic);
-   * the user edits the text in the "Plan" tab. `id` is the stable key, `label`
-   * the short heading and `text` the user-facing sentence. Defaults act as the
-   * seed and as the fallback whenever the stored doc lacks a rule. */
-  const DEFAULT_TRADING_PLAN = [
-    { id: 'max-losses', label: 'Parar tras pérdidas', text: 'Dos pérdidas seguidas y hay que parar.' },
-    { id: 'scale-contracts', label: 'Escalar contratos', text: 'Solo duplico los contratos cuando doble el capital.' },
-    { id: 'instrument-size', label: 'Instrumento y tamaño', text: 'Opero solo en MES con 3 y 4 contratos. A veces con dos targets 1.2 y 1.3.' },
-    { id: 'break-even', label: 'Break Even', text: 'Uso Break Even solo si el primer target está al 70%.' }
+  /* Editable trading plan. Each rule is a free-text line (not enforced logic);
+   * the user adds/edits/removes lines in the "Plan" tab. Defaults act as the
+   * seed and as the fallback whenever the stored doc has no lines. */
+  const DEFAULT_TRADING_PLAN_LINES = [
+    'Dos pérdidas seguidas y hay que parar.',
+    'Solo duplico los contratos cuando doble el capital.',
+    'Opero solo en MES con 3 y 4 contratos. A veces con dos targets 1.2 y 1.3.',
+    'Uso Break Even solo si el primer target está al 70%.'
   ];
 
   /* ------------------------------------------------------------------ */
@@ -415,6 +414,10 @@ const Store = (function () {
     for (let i = 0; i < STRATEGY_LIST.length; i += 1) {
       if (STRATEGY_LIST[i].id === key) return STRATEGY_LIST[i];
     }
+    const custom = getCustomStrategies();
+    for (let j = 0; j < custom.length; j += 1) {
+      if (custom[j].id === key) return custom[j];
+    }
     return null;
   }
 
@@ -436,11 +439,72 @@ const Store = (function () {
     return found ? found.group : '';
   }
 
-  /** Returns a copy of the catalog in display order (bpt, scalping, swing). */
+  /** Returns a copy of the catalog in display order (bpt, scalping, swing),
+   *  with any custom strategies appended after it. */
   function getStrategies() {
     return STRATEGY_LIST.map(function (strategy) {
       return { id: strategy.id, name: strategy.name, group: strategy.group };
+    }).concat(getCustomStrategies());
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Custom strategies (persisted in settings.customStrategies)          */
+  /* ------------------------------------------------------------------ */
+
+  /** Returns sanitized copies of the user's custom strategies: entries whose
+   *  id/name/group are all non-empty strings. Falls back to [] when unset. */
+  function getCustomStrategies() {
+    const stored = state.settings && Array.isArray(state.settings.customStrategies)
+      ? state.settings.customStrategies : [];
+    const out = [];
+    stored.forEach(function (strategy) {
+      if (!strategy || typeof strategy !== 'object') return;
+      if (typeof strategy.id !== 'string' || typeof strategy.name !== 'string' ||
+          typeof strategy.group !== 'string') return;
+      if (!strategy.id.trim() || !strategy.name.trim() || !strategy.group.trim()) return;
+      out.push({ id: strategy.id, name: strategy.name, group: strategy.group });
     });
+    return out;
+  }
+
+  /** Validates a new custom strategy (name trimmed, group exactly 'scalping'
+   *  or 'swing', no case-insensitive duplicate name). Returns the strategy
+   *  object, or null when invalid. */
+  function normalizeCustomStrategy(name, group) {
+    const trimmed = typeof name === 'string' ? name.trim() : '';
+    if (!trimmed) return null;
+    if (group !== 'scalping' && group !== 'swing') return null;
+    const lower = trimmed.toLowerCase();
+    const duplicate = getCustomStrategies().some(function (strategy) {
+      return strategy.name.trim().toLowerCase() === lower;
+    });
+    if (duplicate) return null;
+    return {
+      id: 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
+      name: trimmed,
+      group: group
+    };
+  }
+
+  /** Adds a custom strategy, persisting to settings. Resolves to the new
+   *  strategy object, or null when invalid/duplicate. */
+  function addCustomStrategy(name, group) {
+    const strategy = normalizeCustomStrategy(name, group);
+    if (!strategy) return Promise.resolve(null);
+    state.settings = Object.assign({}, state.settings, {
+      customStrategies: getCustomStrategies().concat([strategy])
+    });
+    return persistSettings().then(function () { return strategy; });
+  }
+
+  /** Removes a custom strategy by id, persisting the change. Resolves true
+   *  when removed, false when the id was not found. */
+  function removeCustomStrategy(id) {
+    const current = getCustomStrategies();
+    const next = current.filter(function (strategy) { return strategy.id !== id; });
+    if (next.length === current.length) return Promise.resolve(false);
+    state.settings = Object.assign({}, state.settings, { customStrategies: next });
+    return persistSettings().then(function () { return true; });
   }
 
   /* ------------------------------------------------------------------ */
@@ -467,7 +531,8 @@ const Store = (function () {
     const instruments = (typeof INSTRUMENTS !== 'undefined' && INSTRUMENTS)
       ? Object.keys(INSTRUMENTS)
       : [];
-    const strategies = STRATEGY_LIST.map(function (strategy) { return strategy.id; });
+    const strategies = STRATEGY_LIST.map(function (strategy) { return strategy.id; })
+      .concat(getCustomStrategies().map(function (strategy) { return strategy.id; }));
     const directions = listOrDefault(
       (typeof DIRECTIONS !== 'undefined') ? DIRECTIONS : null,
       ['Largo', 'Corto']
@@ -686,48 +751,47 @@ const Store = (function () {
   }
 
   /* Editable trading plan (persisted inside `state.settings.tradingPlan`).
-   * `getTradingPlan` merges the stored array over the defaults so a newly
-   * added rule always appears with its default text even on old docs. */
+   * `getTradingPlan` returns the stored lines as a `string[]`, migrating any
+   * legacy `{ text }` objects from the old object-based model. Falls back to
+   * the defaults when the stored doc has no lines. */
   function getTradingPlan() {
     const stored = state.settings && Array.isArray(state.settings.tradingPlan)
       ? state.settings.tradingPlan : [];
-    return DEFAULT_TRADING_PLAN.map(function (def) {
-      let match = null;
-      for (let i = 0; i < stored.length; i += 1) {
-        if (stored[i] && stored[i].id === def.id) { match = stored[i]; break; }
+    const lines = normalizePlanLines(stored);
+    return lines.length ? lines : DEFAULT_TRADING_PLAN_LINES.slice();
+  }
+
+  function normalizePlanLines(lines) {
+    const result = [];
+    (Array.isArray(lines) ? lines : []).forEach(function (item) {
+      let text = null;
+      if (typeof item === 'string') {
+        text = item;
+      } else if (item && typeof item.text === 'string') {
+        text = item.text;
       }
-      return {
-        id: def.id,
-        label: def.label,
-        text: (match && typeof match.text === 'string') ? match.text : def.text
-      };
+      if (typeof text === 'string') {
+        const trimmed = text.trim();
+        if (trimmed) result.push(trimmed);
+      }
     });
+    return result;
   }
 
-  function normalizePlanRules(rules) {
-    return (Array.isArray(rules) ? rules : []).map(function (r) {
-      return {
-        id: (r && typeof r.id === 'string') ? r.id : '',
-        label: (r && typeof r.label === 'string') ? r.label : '',
-        text: (r && typeof r.text === 'string') ? r.text : ''
-      };
-    });
-  }
-
-  function setTradingPlan(rules) {
-    setSettings({ tradingPlan: normalizePlanRules(rules) });
+  function setTradingPlan(lines) {
+    setSettings({ tradingPlan: normalizePlanLines(lines) });
     return getTradingPlan();
   }
 
   /**
-   * Atomically saves the trading purpose + rules in a single settings write.
-   * Resolves `true` when Firestore acknowledged the write, `false` when the
-   * store is unattached or the write failed, so the UI can report honestly.
+   * Atomically saves the trading purpose + plan lines in a single settings
+   * write. Resolves `true` when Firestore acknowledged the write, `false` when
+   * the store is unattached or the write failed, so the UI can report honestly.
    */
-  function saveTradingPlan(purpose, rules) {
+  function saveTradingPlan(purpose, lines) {
     state.settings = Object.assign({}, state.settings, {
       tradingPurpose: (typeof purpose === 'string') ? purpose : '',
-      tradingPlan: normalizePlanRules(rules)
+      tradingPlan: normalizePlanLines(lines)
     });
     return persistSettings();
   }
@@ -3930,6 +3994,9 @@ const Store = (function () {
     strategyLabel: strategyLabel,
     strategyGroup: strategyGroup,
     getStrategies: getStrategies,
+    getCustomStrategies: getCustomStrategies,
+    addCustomStrategy: addCustomStrategy,
+    removeCustomStrategy: removeCustomStrategy,
     setBalances: setBalances,
     setSettings: setSettings,
     getDailyGoal: getDailyGoal,

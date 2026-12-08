@@ -1515,6 +1515,7 @@
     renderInstrumentNote();
     renderTradingPurpose();
     renderTradingPlan();
+    renderCustomStrategies();
     updateDuplicateButton();
     renderDailyGoal();
     renderSessionReview();
@@ -4146,10 +4147,34 @@
     setStatus('Propósito guardado.', 'ok');
   }
 
+  /** Builds a single editable plan-line `<li>` (textarea + remove button). */
+  function createPlanRuleLi(text, lineNumber) {
+    const li = document.createElement('li');
+    li.className = 'plan-rule';
+
+    const textarea = document.createElement('textarea');
+    textarea.className = 'plan-rule-input';
+    textarea.dataset.planLine = String(lineNumber);
+    textarea.rows = 2;
+    textarea.value = text || '';
+    textarea.placeholder = 'Escribe una regla…';
+    li.appendChild(textarea);
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'plan-rule-remove';
+    remove.setAttribute('data-action', 'remove-plan-rule');
+    remove.setAttribute('aria-label', 'Eliminar regla');
+    remove.textContent = '×';
+    li.appendChild(remove);
+
+    return li;
+  }
+
   /**
    * Renders the editable trading plan into the "Plan" tab (purpose + one
-   * textarea per rule) and the read-only reminder list in Registro. The rules
-   * are plain statements: rendering only, no enforcement.
+   * textarea per line) and the read-only reminder list in Registro. The plan
+   * is a list of free-text lines: rendering only, no enforcement.
    */
   function renderTradingPlan() {
     const plan = (typeof Store.getTradingPlan === 'function')
@@ -4163,41 +4188,23 @@
         ? settings.tradingPurpose : '';
     }
 
-    /* Plan tab: editable rule list. */
+    /* Plan tab: editable line list. */
     const rulesEl = $('planRules');
     if (rulesEl) {
       rulesEl.innerHTML = '';
-      plan.forEach(function (rule) {
-        const li = document.createElement('li');
-        li.className = 'plan-rule';
-        const label = document.createElement('label');
-        label.htmlFor = 'planRule-' + rule.id;
-        label.className = 'plan-rule-label';
-        label.textContent = rule.label;
-        const textarea = document.createElement('textarea');
-        textarea.id = 'planRule-' + rule.id;
-        textarea.className = 'plan-rule-input';
-        textarea.dataset.planId = rule.id;
-        textarea.rows = 2;
-        textarea.value = rule.text;
-        li.appendChild(label);
-        li.appendChild(textarea);
-        rulesEl.appendChild(li);
+      plan.forEach(function (line, index) {
+        rulesEl.appendChild(createPlanRuleLi(line, index + 1));
       });
     }
 
-    /* Registro: read-only reminder of the same rules. */
+    /* Registro: read-only reminder of the same lines. */
     const reminderList = $('planReminderList');
     if (reminderList) {
       reminderList.innerHTML = '';
-      plan.forEach(function (rule) {
+      plan.forEach(function (line) {
         const li = document.createElement('li');
         li.className = 'plan-rule';
-        const strong = document.createElement('strong');
-        strong.className = 'plan-rule-label';
-        strong.textContent = rule.label + ': ';
-        li.appendChild(strong);
-        li.appendChild(document.createTextNode(rule.text));
+        li.textContent = line;
         reminderList.appendChild(li);
       });
     }
@@ -4207,22 +4214,22 @@
     }
   }
 
-  /** Persists the editable plan (purpose + rules) from the Plan tab. */
+  /** Persists the editable plan (purpose + lines) from the Plan tab. */
   function handleSavePlan() {
     const purposeEl = $('planPurpose');
     const purpose = purposeEl ? purposeEl.value : '';
-    const rules = [];
+    const lines = [];
     const rulesEl = $('planRules');
     if (rulesEl) {
-      Array.prototype.forEach.call(rulesEl.querySelectorAll('textarea[data-plan-id]'), function (el) {
-        rules.push({ id: el.dataset.planId, text: el.value });
+      Array.prototype.forEach.call(rulesEl.querySelectorAll('textarea[data-plan-line]'), function (el) {
+        lines.push(el.value);
       });
     }
 
-    /* Atomic single-write path: purpose + rules persist together, and the
+    /* Atomic single-write path: purpose + lines persist together, and the
      * confirmation only fires once Firestore acknowledges the write. */
     if (typeof Store.saveTradingPlan === 'function') {
-      Store.saveTradingPlan(purpose, rules).then(function (ok) {
+      Store.saveTradingPlan(purpose, lines).then(function (ok) {
         renderTradingPurpose();
         renderTradingPlan();
         if (ok) {
@@ -4236,10 +4243,111 @@
 
     /* Fallback for older store builds: previous two-write path. */
     if (purposeEl) Store.setSettings({ tradingPurpose: purpose });
-    if (rulesEl && typeof Store.setTradingPlan === 'function') Store.setTradingPlan(rules);
+    if (rulesEl && typeof Store.setTradingPlan === 'function') Store.setTradingPlan(lines);
     renderTradingPurpose();
     renderTradingPlan();
     showToast('Plan guardado', 'ok');
+  }
+
+  /** Appends a new empty editable rule line (persisted on "Guardar plan"). */
+  function handleAddPlanRule() {
+    const rulesEl = $('planRules');
+    if (!rulesEl) return;
+    const next = rulesEl.querySelectorAll('li').length + 1;
+    rulesEl.appendChild(createPlanRuleLi('', next));
+  }
+
+  /** Event delegation: removes the editable rule line whose × was clicked. */
+  function handlePlanRuleClick(event) {
+    const button = event.target.closest('[data-action="remove-plan-rule"]');
+    if (!button) return;
+    const li = button.closest('.plan-rule');
+    if (li && li.parentNode) li.parentNode.removeChild(li);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Custom strategies (Ajustes)                                          */
+  /* ------------------------------------------------------------------ */
+
+  /** Renders the user's custom strategies into the Ajustes list. */
+  function renderCustomStrategies() {
+    const list = (typeof Store.getCustomStrategies === 'function')
+      ? Store.getCustomStrategies() : [];
+    const listEl = $('customStrategyList');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    if (!list.length) {
+      const empty = document.createElement('li');
+      empty.className = 'custom-strategy-empty';
+      empty.textContent = 'Sin estrategias personalizadas';
+      listEl.appendChild(empty);
+      return;
+    }
+    list.forEach(function (strategy) {
+      const li = document.createElement('li');
+      li.className = 'custom-strategy-item';
+
+      const name = document.createElement('span');
+      name.className = 'custom-strategy-name';
+      name.textContent = strategy.name;
+      li.appendChild(name);
+
+      const group = document.createElement('span');
+      group.className = 'custom-strategy-group';
+      group.textContent = strategyGroupLabel(strategy.group);
+      li.appendChild(group);
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'plan-rule-remove';
+      remove.setAttribute('data-action', 'remove-custom-strategy');
+      remove.setAttribute('data-id', strategy.id);
+      remove.setAttribute('aria-label', 'Eliminar estrategia');
+      remove.textContent = '×';
+      li.appendChild(remove);
+
+      listEl.appendChild(li);
+    });
+  }
+
+  /** Reads the custom-strategy form and persists the new strategy. */
+  function handleAddCustomStrategy() {
+    const nameEl = $('customStrategyName');
+    const groupEl = $('customStrategyGroup');
+    const name = nameEl ? nameEl.value : '';
+    const group = groupEl ? groupEl.value : '';
+    if (typeof Store.addCustomStrategy !== 'function') return;
+    Store.addCustomStrategy(name, group).then(function (strategy) {
+      if (!strategy) {
+        showToast('Nombre vacío, grupo inválido o estrategia duplicada.', 'error');
+        return;
+      }
+      if (nameEl) nameEl.value = '';
+      renderCustomStrategies();
+      refreshStrategySelects();
+      showToast('Estrategia añadida.', 'ok');
+    });
+  }
+
+  /** Event delegation: removes the custom strategy whose × was clicked. */
+  function handleCustomStrategyClick(event) {
+    const button = event.target.closest('[data-action="remove-custom-strategy"]');
+    if (!button) return;
+    const id = button.getAttribute('data-id');
+    if (typeof Store.removeCustomStrategy !== 'function') return;
+    Store.removeCustomStrategy(id).then(function (removed) {
+      if (removed) {
+        renderCustomStrategies();
+        refreshStrategySelects();
+        showToast('Estrategia eliminada.', 'ok');
+      }
+    });
+  }
+
+  /** Re-populates both strategy selects so custom entries appear immediately. */
+  function refreshStrategySelects() {
+    fillStrategySelect($('strategy'), 'Selecciona la estrategia…');
+    fillStrategySelect($('filterStrategy'), 'Todas las estrategias');
   }
 
   /** Loads the persisted per-account risk settings into the Ajustes form. */
@@ -5306,6 +5414,14 @@
     if (savePurposeButton) savePurposeButton.addEventListener('click', handleSavePurpose);
     const savePlanButton = $('btnSavePlan');
     if (savePlanButton) savePlanButton.addEventListener('click', handleSavePlan);
+    const addPlanRuleButton = $('btnAddPlanRule');
+    if (addPlanRuleButton) addPlanRuleButton.addEventListener('click', handleAddPlanRule);
+    const planRulesList = $('planRules');
+    if (planRulesList) planRulesList.addEventListener('click', handlePlanRuleClick);
+    const addCustomStrategyButton = $('btnAddCustomStrategy');
+    if (addCustomStrategyButton) addCustomStrategyButton.addEventListener('click', handleAddCustomStrategy);
+    const customStrategyList = $('customStrategyList');
+    if (customStrategyList) customStrategyList.addEventListener('click', handleCustomStrategyClick);
     const saveRiskButton = $('btnSaveRiskSettings');
     if (saveRiskButton) saveRiskButton.addEventListener('click', handleSaveRiskSettings);
 

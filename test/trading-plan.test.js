@@ -1,7 +1,8 @@
 /* test/trading-plan.test.js
  * VM harness for the editable trading plan helpers in js/store.js
- * (getTradingPlan / setTradingPlan). The plan is a set of plain statements
- * (no enforced logic) that the "Plan" tab renders as editable text.
+ * (getTradingPlan / setTradingPlan / saveTradingPlan). The plan is a list of
+ * free-text lines (no enforced logic) that the "Plan" tab renders as editable
+ * text.
  *
  * Loads the REAL js/instruments.js + js/store.js into one vm context.
  * Run: node test/trading-plan.test.js
@@ -52,6 +53,12 @@ function check(name, condition) {
   }
 }
 
+function sameArr(name, a, b) {
+  const ok = Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+    a.every(function (v, i) { return v === b[i]; });
+  check(name, ok);
+}
+
 /* ------------------------------------------------------------------ */
 /* [1] Defaults                                                        */
 /* ------------------------------------------------------------------ */
@@ -59,19 +66,19 @@ function check(name, condition) {
 console.log('\n[1] Default plan');
 
 const plan = Store.getTradingPlan();
-eq('default plan has 4 rules', plan.length, 4);
+eq('default plan has 4 lines', plan.length, 4);
 
-const ids = plan.map(function (r) { return r.id; });
-check('rule ids are the stable keys',
-  ids.indexOf('max-losses') !== -1 &&
-  ids.indexOf('scale-contracts') !== -1 &&
-  ids.indexOf('instrument-size') !== -1 &&
-  ids.indexOf('break-even') !== -1);
+check('default plan is a list of strings',
+  Array.isArray(plan) && plan.every(function (line) { return typeof line === 'string'; }));
 
-const maxLosses = plan[ids.indexOf('max-losses')];
-eq('max-losses default text', maxLosses.text, 'Dos pérdidas seguidas y hay que parar.');
-check('every default rule has a label', plan.every(function (r) { return typeof r.label === 'string' && r.label.length > 0; }));
-check('every default rule has text', plan.every(function (r) { return typeof r.text === 'string' && r.text.length > 0; }));
+const DEFAULT_LINES = [
+  'Dos pérdidas seguidas y hay que parar.',
+  'Solo duplico los contratos cuando doble el capital.',
+  'Opero solo en MES con 3 y 4 contratos. A veces con dos targets 1.2 y 1.3.',
+  'Uso Break Even solo si el primer target está al 70%.'
+];
+check('default lines match the 4 default texts',
+  DEFAULT_LINES.every(function (text) { return plan.indexOf(text) !== -1; }));
 
 /* ------------------------------------------------------------------ */
 /* [2] Round-trip via setTradingPlan / getTradingPlan                   */
@@ -79,36 +86,22 @@ check('every default rule has text', plan.every(function (r) { return typeof r.t
 
 console.log('\n[2] setTradingPlan / getTradingPlan round-trip');
 
-Store.setTradingPlan([
-  { id: 'max-losses', text: 'Tres pérdidas seguidas y paro.' },
-  { id: 'scale-contracts', text: 'Duplico contratos al triplicar capital.' }
-]);
+Store.setTradingPlan(['uno', '  dos  ', '', 'tres']);
 
 const edited = Store.getTradingPlan();
-const editedIds = edited.map(function (r) { return r.id; });
-eq('edited max-losses text round-trips',
-  edited[editedIds.indexOf('max-losses')].text, 'Tres pérdidas seguidas y paro.');
-eq('edited scale-contracts text round-trips',
-  edited[editedIds.indexOf('scale-contracts')].text, 'Duplico contratos al triplicar capital.');
+sameArr('strings round-trip trimmed and empties dropped', edited, ['uno', 'dos', 'tres']);
 
-/* Rules omitted from the patch fall back to their default text. */
-eq('omitted rule keeps default text',
-  edited[editedIds.indexOf('break-even')].text, 'Uso Break Even solo si el primer target está al 70%.');
-eq('still 4 rules after partial set', edited.length, 4);
+Store.setTradingPlan(['uno', 'dos']);
+sameArr('exactly the two saved lines return', Store.getTradingPlan(), ['uno', 'dos']);
 
 /* ------------------------------------------------------------------ */
-/* [3] Labels stay stable (labels are headings, not user-editable)      */
+/* [3] Legacy object format migrates to strings                         */
 /* ------------------------------------------------------------------ */
 
-console.log('\n[3] Labels are stable regardless of stored data');
+console.log('\n[3] Legacy { id, text } objects migrate');
 
-Store.setTradingPlan([{ id: 'break-even', text: 'Cambiado' }]);
-const after = Store.getTradingPlan();
-const afterIds = after.map(function (r) { return r.id; });
-eq('label survives a text-only save',
-  after[afterIds.indexOf('break-even')].label, 'Break Even');
-eq('text-only save round-trips',
-  after[afterIds.indexOf('break-even')].text, 'Cambiado');
+Store.setTradingPlan([{ id: 'x', text: 'Viejo' }, { id: 'y', text: '' }]);
+sameArr('old objects -> strings, empty dropped', Store.getTradingPlan(), ['Viejo']);
 
 /* ------------------------------------------------------------------ */
 /* [4] Persists into the settings doc (no separate Firestore doc)       */
@@ -116,30 +109,35 @@ eq('text-only save round-trips',
 
 console.log('\n[4] Persisted inside settings.tradingPlan');
 
-Store.setTradingPlan([{ id: 'max-losses', text: 'Persistido' }]);
+Store.setTradingPlan(['Persistido']);
 const settings = Store.getSettings();
 check('settings carries tradingPlan array', Array.isArray(settings.tradingPlan));
 eq('stored array length', settings.tradingPlan.length, 1);
-eq('stored id', settings.tradingPlan[0].id, 'max-losses');
-eq('stored text', settings.tradingPlan[0].text, 'Persistido');
+eq('stored item is a string', typeof settings.tradingPlan[0], 'string');
+eq('stored text', settings.tradingPlan[0], 'Persistido');
+
+/* Empty input falls back to the 4 defaults. */
+Store.setTradingPlan([]);
+eq('empty input falls back to 4 defaults', Store.getTradingPlan().length, 4);
+Store.setTradingPlan([null, undefined, 42, {}, { text: '  ' }]);
+eq('non-string / blank input falls back to 4 defaults', Store.getTradingPlan().length, 4);
 
 /* ------------------------------------------------------------------ */
-/* [5] saveTradingPlan writes purpose + rules in one atomic update      */
+/* [5] saveTradingPlan writes purpose + lines in one atomic update      */
 /* ------------------------------------------------------------------ */
 
 console.log('\n[5] saveTradingPlan atomic write');
 
 check('saveTradingPlan is exposed', typeof Store.saveTradingPlan === 'function');
 
-const result = Store.saveTradingPlan('Propósito atómico', [
-  { id: 'max-losses', text: 'Regla atómica' }
-]);
+const result = Store.saveTradingPlan('Propósito atómico', ['Regla atómica', 'Otra regla']);
 check('saveTradingPlan returns a Promise', result && typeof result.then === 'function');
 
 const saved = Store.getSettings();
 eq('purpose saved in one call', saved.tradingPurpose, 'Propósito atómico');
-eq('plan saved in one call', saved.tradingPlan.length, 1);
-eq('plan rule text saved', saved.tradingPlan[0].text, 'Regla atómica');
+eq('plan saved in one call', saved.tradingPlan.length, 2);
+eq('plan line 1 saved', saved.tradingPlan[0], 'Regla atómica');
+eq('plan line 2 saved', saved.tradingPlan[1], 'Otra regla');
 
 /* ------------------------------------------------------------------ */
 /* Result                                                              */

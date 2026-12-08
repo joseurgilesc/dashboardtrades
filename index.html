@@ -901,6 +901,8 @@
 
         <ol class="plan-rules plan-rules--editable" id="planRules"></ol>
 
+        <button type="button" class="btn btn-secondary" id="btnAddPlanRule">+ Añadir regla</button>
+
         <div class="form-actions">
           <button type="button" class="btn btn-primary" id="btnSavePlan">Guardar plan</button>
         </div>
@@ -946,6 +948,22 @@
         <div class="form-actions">
           <button type="button" class="btn btn-primary" id="btnSavePurpose">Guardar propósito</button>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Estrategias personalizadas</h2>
+        </div>
+        <p class="hint">Añade tus propias estrategias. Aparecerán en el selector de estrategia al registrar un trade.</p>
+        <div class="capital-movement-form">
+          <input type="text" id="customStrategyName" placeholder="Nombre de la estrategia" maxlength="60">
+          <select id="customStrategyGroup">
+            <option value="scalping">Scalping</option>
+            <option value="swing">Swing</option>
+          </select>
+          <button type="button" class="btn" id="btnAddCustomStrategy">Añadir</button>
+        </div>
+        <ul class="capital-list" id="customStrategyList"></ul>
       </div>
 
       <div class="card">

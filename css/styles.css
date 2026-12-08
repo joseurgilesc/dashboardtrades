@@ -1285,6 +1285,47 @@ input[type="number"],
   resize: vertical;
 }
 
+/* Editable list: one row per line — textarea grows, remove button on the right. */
+.plan-rules--editable .plan-rule {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.plan-rules--editable .plan-rule-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Small, unobtrusive icon-like remove button (× only, no emoji). */
+.plan-rule-remove {
+  flex: 0 0 auto;
+  width: var(--control-md);
+  height: var(--control-md);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.plan-rule-remove:hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--neg);
+}
+
+#btnAddPlanRule {
+  margin-top: 12px;
+}
+
 /* Read-only reminder: render each rule as a sentence with a bold heading. */
 #planReminderList .plan-rule {
   display: block;
@@ -3708,6 +3749,41 @@ input[type="number"] { -moz-appearance: textfield; }
 .capital-amount.neg { color: var(--neg); }
 
 .capital-empty {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  padding: 4px 0;
+}
+
+/* --- Custom strategies (Ajustes) ----------------------------------- */
+#customStrategyName {
+  width: 220px;
+  max-width: 100%;
+}
+
+.custom-strategy-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.custom-strategy-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.custom-strategy-group {
+  flex: 0 0 auto;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.custom-strategy-empty {
   font-size: var(--text-xs);
   color: var(--text-faint);
   padding: 4px 0;
