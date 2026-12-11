@@ -139,6 +139,11 @@
    * before its image finishes uploading. */
   let imageUploadPromise = null;
 
+  /* Image lightbox: ordered list of trades-with-image in the current table,
+   * plus the index of the currently shown image. */
+  let imageLightboxList = [];
+  let imageLightboxIndex = -1;
+
   /* Top-level regions hidden until authentication resolves. */
   const APP_REGIONS = ['.tabs', '#globalSearchBar', '#filtersToggle', '#filtersBar', '.app-main', '.app-footer'];
 
@@ -1034,6 +1039,8 @@
     /* Compute before sorting so the Neto/Puntos/Acumulado columns render real
      * values and sorting by result/net compares numbers, not `undefined`. */
     const rows = sortTrades(withProcessColumns(Store.computeAll((trades || []).filter(matchesSearch))));
+    imageLightboxList = rows.filter(function (r) { return !!r.imageUrl; })
+      .map(function (r) { return { id: r.id, imageUrl: r.imageUrl, label: imageLightboxLabel(r) }; });
 
     if (rows.length === 0) {
       const empty = totalTrades === 0
@@ -1116,12 +1123,57 @@
     return escapeHtml(direction);
   }
 
-  /** Small clickable thumbnail for a trade's screenshot, or '' when none. */
+  /** Small clickable thumbnail for a trade's screenshot, or '' when none.
+   *  Clicking opens the image lightbox instead of a new tab. */
   function tradeImageThumb(t) {
     if (!t || !t.imageUrl) return '';
-    return '<a class="trade-thumb-link" href="' + escapeHtml(t.imageUrl) +
-      '" target="_blank" rel="noopener" title="Ver captura del trade">' +
-      '<img class="trade-thumb" src="' + escapeHtml(t.imageUrl) + '" alt="Captura" loading="lazy"></a>';
+    return '<button type="button" class="trade-thumb-link" data-action="view-image" data-id="' + escapeHtml(t.id) +
+      '" title="Ver captura del trade">' +
+      '<img class="trade-thumb" src="' + escapeHtml(t.imageUrl) + '" alt="Captura" loading="lazy"></button>';
+  }
+
+  /** Short "instrument · date · time" label for the lightbox caption. */
+  function imageLightboxLabel(t) {
+    return [t.instrument, t.entryDate, t.entryTime].filter(Boolean).join(' · ');
+  }
+
+  /** Opens the lightbox at the trade matching `id` in the current nav list. */
+  function openImageLightbox(id) {
+    const idx = imageLightboxList.findIndex(function (item) { return item.id === id; });
+    if (idx === -1) return;
+    imageLightboxIndex = idx;
+    renderImageLightbox();
+    const overlay = $('imageLightbox');
+    if (overlay) overlay.hidden = false;
+  }
+
+  /** Closes the lightbox and clears the current index. */
+  function closeImageLightbox() {
+    const overlay = $('imageLightbox');
+    if (overlay) overlay.hidden = true;
+    imageLightboxIndex = -1;
+  }
+
+  /** Moves the lightbox ±1 position, wrapping around the nav list. */
+  function navigateImageLightbox(delta) {
+    if (!imageLightboxList.length) return;
+    imageLightboxIndex = (imageLightboxIndex + delta + imageLightboxList.length) % imageLightboxList.length;
+    renderImageLightbox();
+  }
+
+  /** Writes the current image + caption + nav visibility into the DOM. */
+  function renderImageLightbox() {
+    const item = imageLightboxList[imageLightboxIndex];
+    const img = $('lightboxImg');
+    if (!item || !img) return;
+    img.src = item.imageUrl;
+    img.alt = 'Captura del trade · ' + item.label;
+    const caption = $('lightboxCaption');
+    if (caption) caption.textContent = (imageLightboxIndex + 1) + ' / ' + imageLightboxList.length + ' · ' + item.label;
+    const prev = $('btnLightboxPrev');
+    const next = $('btnLightboxNext');
+    if (prev) prev.hidden = imageLightboxList.length < 2;
+    if (next) next.hidden = imageLightboxList.length < 2;
   }
 
   function tradeRowHtml(t) {
@@ -1169,11 +1221,18 @@
     const note = plan.note
       ? '<p class="trade-plan-note">' + escapeHtml(plan.note) + '</p>'
       : '';
+    const comment = t && t.notes
+      ? '<div class="trade-comment"><span class="trade-comment-label">Comentario</span><span class="trade-comment-text">' + escapeHtml(t.notes) + '</span></div>'
+      : '';
+    const deviation = t && t.planDeviation
+      ? '<div class="trade-comment"><span class="trade-comment-label">Cambios</span><span class="trade-comment-text">' + escapeHtml(t.planDeviation) + '</span></div>'
+      : '';
     return '<tr class="trade-detail-row" id="trade-detail-' + escapeHtml(t.id) + '" hidden>' +
       '<td class="trade-detail-cell" colspan="' + visibleColumnCount() + '">' +
       '<div class="trade-plan" id="trade-plan-' + escapeHtml(t.id) + '">' +
       plan.svg + note +
       '</div>' +
+      comment + deviation +
       '</td></tr>';
   }
 
@@ -5164,6 +5223,27 @@
       });
     }
 
+    /* Image lightbox: prev/next, close, backdrop click, and keyboard nav. */
+    const lightboxCloseBtn = $('btnCloseLightbox');
+    if (lightboxCloseBtn) lightboxCloseBtn.addEventListener('click', closeImageLightbox);
+    const lightboxPrevBtn = $('btnLightboxPrev');
+    if (lightboxPrevBtn) lightboxPrevBtn.addEventListener('click', function () { navigateImageLightbox(-1); });
+    const lightboxNextBtn = $('btnLightboxNext');
+    if (lightboxNextBtn) lightboxNextBtn.addEventListener('click', function () { navigateImageLightbox(1); });
+    const imageLightboxEl = $('imageLightbox');
+    if (imageLightboxEl) {
+      imageLightboxEl.addEventListener('click', function (event) {
+        if (event.target === imageLightboxEl) closeImageLightbox();
+      });
+    }
+    document.addEventListener('keydown', function (event) {
+      const overlay = $('imageLightbox');
+      if (!overlay || overlay.hidden) return;
+      if (event.key === 'Escape') closeImageLightbox();
+      else if (event.key === 'ArrowLeft') navigateImageLightbox(-1);
+      else if (event.key === 'ArrowRight') navigateImageLightbox(1);
+    });
+
     /* Trade mode: show/hide the exit-date field and refresh the preview. */
     const tradeModeEl = $('tradeMode');
     if (tradeModeEl) {
@@ -5314,6 +5394,7 @@
       if (action === 'edit') handleEdit(id);
       else if (action === 'delete') handleDelete(id);
       else if (action === 'toggle-plan') toggleTradePlan(id);
+      else if (action === 'view-image') openImageLightbox(id);
     });
 
     $('tradesHead').addEventListener('click', function (event) {

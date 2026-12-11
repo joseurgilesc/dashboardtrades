@@ -1193,6 +1193,15 @@
     </div>
   </div>
 
+  <!-- Image lightbox: full-size trade screenshot with prev/next navigation. -->
+  <div class="lightbox" id="imageLightbox" hidden>
+    <button type="button" class="lightbox-close" id="btnCloseLightbox" aria-label="Cerrar">×</button>
+    <button type="button" class="lightbox-nav lightbox-prev" id="btnLightboxPrev" aria-label="Anterior">‹</button>
+    <img class="lightbox-img" id="lightboxImg" alt="Captura del trade">
+    <button type="button" class="lightbox-nav lightbox-next" id="btnLightboxNext" aria-label="Siguiente">›</button>
+    <div class="lightbox-caption" id="lightboxCaption"></div>
+  </div>
+
   <script src="https://www.gstatic.com/firebasejs/12.18.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/12.18.0/firebase-auth-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore-compat.js" defer></script>
