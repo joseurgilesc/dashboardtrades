@@ -861,9 +861,18 @@ const Store = (function () {
      *      fees) — kept so historical imports stay exact;
      *   2. the per-account/per-instrument override configured in Ajustes;
      *   3. the instrument's catalog default. */
+    /* The per-contract override must stay IDEMPOTENT. `computeTrade` stores the
+     * TOTAL commission back into `trade.commission`, so a second pass (the
+     * dashboard's renderKpis→getKpis both call computeAll) would otherwise read
+     * that total as a per-contract fee and over-subtract commission. The raw
+     * override lives in `commissionPerContract` once computed, and in the raw
+     * `commission` field before that (0 = use catalog, or an imported fee). */
+    const rawOverride = (trade.commissionPerContract !== undefined)
+      ? numOr(trade.commissionPerContract, 0)
+      : numOr(trade.commission, 0);
     const configCommission = configuredCommissionFor(trade.account, trade.instrument);
-    const perContract = numOr(trade.commission, 0) > 0
-      ? numOr(trade.commission, 0)
+    const perContract = rawOverride > 0
+      ? rawOverride
       : (Number.isFinite(configCommission) && configCommission > 0
           ? configCommission
           : spec.commission);
@@ -887,6 +896,7 @@ const Store = (function () {
       pointValue: pointValue,
       gross: gross,
       commission: commission,
+      commissionPerContract: perContract,
       net: net,
       durationMinutes: durationMinutes,
       dayOfWeek: dayOfWeek,
